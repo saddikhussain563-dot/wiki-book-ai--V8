@@ -17,7 +17,17 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const bodyData = typeof req.body === "string" ? JSON.parse(req.body) : req.body;
+    let rawBody = "";
+    if (req.body && typeof req.body === "object" && Object.keys(req.body).length > 0) {
+      rawBody = JSON.stringify(req.body);
+    } else if (typeof req.body === "string" && req.body.length > 0) {
+      rawBody = req.body;
+    } else {
+      for await (const chunk of req) {
+        rawBody += chunk;
+      }
+    }
+
     const response = await fetch("https://openrouter.ai", {
       method: "POST",
       headers: {
@@ -26,13 +36,14 @@ module.exports = async function handler(req, res) {
         "HTTP-Referer": "https://vercel.app",
         "X-Title": "WikiBook AI V8 Pro",
       },
-      body: JSON.stringify(bodyData),
+      body: rawBody,
     });
 
-    const data = await response.json();
-    return res.status(response.status).json(data);
+    const text = await response.text();
+    res.setHeader("Content-Type", "application/json");
+    return res.status(response.status).send(text);
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 };
-  
+        
