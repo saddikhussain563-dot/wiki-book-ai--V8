@@ -2,6 +2,7 @@ async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
   if (req.method === "OPTIONS") {
     return res.status(200).end();
   }
@@ -28,9 +29,11 @@ async function handler(req, res) {
     }
 
     let payload = JSON.parse(rawBody);
+    // সক্রিয় ফ্রি মডেল এবং ১০ সেকেন্ডের ভেতর উত্তর পাওয়ার জন্য অপ্টিমাইজেশন
     if (payload.model && payload.model.includes(":free")) {
       payload.model = "openrouter/free";
     }
+    payload.max_tokens = 1800;
 
     const response = await fetch("https://openrouter.ai", {
       method: "POST",
@@ -43,8 +46,13 @@ async function handler(req, res) {
       body: JSON.stringify(payload),
     });
 
-    const data = await response.json();
-    return res.status(response.status).json(data);
+    const text = await response.text();
+    if (!text) {
+      return res.status(502).json({ error: { message: "OpenRouter থেকে খালি উত্তর এসেছে, আবার চেষ্টা করুন।" } });
+    }
+
+    res.setHeader("Content-Type", "application/json");
+    return res.status(response.status).send(text);
   } catch (err) {
     return res.status(500).json({ error: { message: err.message } });
   }
@@ -52,4 +60,4 @@ async function handler(req, res) {
 
 module.exports = handler;
 module.exports.default = handler;
-    
+  
