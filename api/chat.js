@@ -1,37 +1,41 @@
-async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+export const config = {
+  runtime: "edge",
+};
 
-  if (req.method === "OPTIONS") return res.status(200).end();
+export default async function handler(req) {
+  const corsHeaders = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Content-Type": "application/json",
+  };
+
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
 
   const apiKey = process.env.OPENROUTER_API_KEY;
   if (!apiKey) {
-    return res.status(500).json({ error: { message: "Vercel-এ OPENROUTER_API_KEY সেভ করা নেই!" } });
+    return new Response(JSON.stringify({ error: { message: "Vercel-এ OPENROUTER_API_KEY সেভ করা নেই!" } }), {
+      status: 500,
+      headers: corsHeaders,
+    });
   }
 
   try {
-    let rawBody = "";
-    if (req.body && typeof req.body === "object" && Object.keys(req.body).length > 0) {
-      rawBody = JSON.stringify(req.body);
-    } else if (typeof req.body === "string" && req.body.length > 0) {
-      rawBody = req.body;
-    } else {
-      for await (const chunk of req) {
-        rawBody += chunk;
-      }
-    }
-
+    const rawBody = await req.text();
     if (!rawBody) {
-      return res.status(200).json({ status: "WikiBook API 100% Active" });
+      return new Response(JSON.stringify({ status: "WikiBook Edge API Active" }), {
+        status: 200,
+        headers: corsHeaders,
+      });
     }
 
     let payload = JSON.parse(rawBody);
-    
-    // সব system মেসেজকে user মেসেজে রূপান্তর (ফ্রি মডেলের জন্য জরুরি)
+
     if (Array.isArray(payload.messages)) {
-      const sys = payload.messages.filter(m => m.role === "system").map(m => m.content).join("\n");
-      const others = payload.messages.filter(m => m.role !== "system");
+      const sys = payload.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
+      const others = payload.messages.filter((m) => m.role !== "system");
       if (sys && others.length > 0) {
         others[0].content = `Instructions:\n${sys}\n\nTask:\n${others[0].content}`;
       }
@@ -56,18 +60,19 @@ async function handler(req, res) {
     const data = await response.json();
     const msg = data?.choices?.[0]?.message;
 
-    // যদি content খালি থাকে, তবে আসল রেসপন্সটি এরর হিসেবে দেখানো যাতে কারণ বোঝা যায়
     if (!msg || !msg.content) {
-      const rawDebug = JSON.stringify(data).slice(0, 250);
-      return res.status(502).json({ error: { message: "OpenRouter Raw: " + rawDebug } });
+      return new Response(JSON.stringify({ error: { message: "OpenRouter Raw: " + JSON.stringify(data).slice(0, 200) } }), {
+        status: 502,
+        headers: corsHeaders,
+      });
     }
 
-    return res.status(200).json(data);
+    return new Response(JSON.stringify(data), { status: 200, headers: corsHeaders });
   } catch (err) {
-    return res.status(500).json({ error: { message: err.message } });
+    return new Response(JSON.stringify({ error: { message: err.message } }), {
+      status: 500,
+      headers: corsHeaders,
+    });
   }
-}
-
-module.exports = handler;
-module.exports.default = handler;
+                                          }
       
